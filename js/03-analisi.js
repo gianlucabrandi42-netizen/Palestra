@@ -71,10 +71,11 @@ function weekFull(mon) {
 }
 const prevMon = mon => { const t = new Date(mon + "T12:00"); t.setDate(t.getDate() - 7); return t.toISOString().slice(0, 10); };
 function streakInfo() {
+  // settimane in vacanza/malattia (weekAway) non contano e non interrompono la serie (04/12/2026)
   const cur = weekStart(todayISO()); let n = weekFull(cur) ? 1 : 0, w = prevMon(cur), k = 0;
-  while (k++ < 156 && weekFull(w)) { n++; w = prevMon(w); }
+  while (k++ < 156 && (weekFull(w) || weekAway(w))) { if (weekFull(w)) n++; w = prevMon(w); }
   const first = Object.values(D.sessions).filter(hasData).map(s => s.date).sort()[0]; let best = 0, run = 0;
-  if (first) for (let m = weekStart(first), g = 0; m <= cur && g < 400; g++) { const t = new Date(m + "T12:00"); if (weekFull(m)) best = Math.max(best, ++run); else if (m !== cur) run = 0; t.setDate(t.getDate() + 7); m = t.toISOString().slice(0, 10); }
+  if (first) for (let m = weekStart(first), g = 0; m <= cur && g < 400; g++) { const t = new Date(m + "T12:00"); if (weekFull(m)) best = Math.max(best, ++run); else if (m !== cur && !weekAway(m)) run = 0; t.setDate(t.getDate() + 7); m = t.toISOString().slice(0, 10); }
   return { n, best: Math.max(best, n) };
 }
 function celebrate(title, sub) {
@@ -123,7 +124,8 @@ function ptReport() {
     (() => { const r = Object.entries(D.resets || {}).filter(([k]) => p.days.some(d => d.ex.some(e => e.key === k))); return r.length ? `Ripartito da zero (esecuzione corretta, carichi abbassati): ${r.map(([k, v]) => `${(p.days.flatMap(d => d.ex).find(e => e.key === k) || {}).name || k} dal ${dd(v)}`).join("; ")}` : ""; })(),
     rN ? `Recupero medio tra le serie: ~${fmtSec(Math.round(rS / rN / 5) * 5)} (previsto ~${fmtSec(Math.round(rP / rN / 5) * 5)})` : "",
     buddy ? `Sedute in 2: ${buddy}` : "", backs ? `Rientri dopo pause: ${backs}` : "",
-    (() => { const w = [...deloadWeeks()].filter(x => x >= weekStart(p.from || x)).sort(); return w.length ? `Settimana di scarico dal ${w.map(dd).join(", dal ")}` : ""; })()
+    (() => { const w = [...deloadWeeks()].filter(x => x >= weekStart(p.from || x)).sort(); return w.length ? `Settimana di scarico dal ${w.map(dd).join(", dal ")}` : ""; })(),
+    (() => { const A = awayList().filter(a => !p.from || a.to >= p.from); return A.length ? "Pause: " + A.map(a => `${(AWAY[a.why] || AWAY.other).n.toLowerCase()} ${dd(a.from)}–${dd(a.to)}`).join(", ") : ""; })() // vacanza/malattia (04/12/2026)
   ].filter(Boolean);
   { const bs = bodySummary(bodyList().filter(b => !p.from || b.date >= p.from)); // corpo nel periodo della scheda
     if (bs.length) L.push("", "Corpo", ...bs.map(x => `• ${x.n}: ${fmt(Math.round(x.a * 10) / 10)} → ${fmt(Math.round(x.b * 10) / 10)} ${x.u}${x.k === "w" ? " (medie di 2 settimane)" : ""}`)); }

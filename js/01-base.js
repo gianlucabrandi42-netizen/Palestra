@@ -107,7 +107,21 @@ function index(sets) { const k = sets.some(r => r && r.kg != null); let t = 0; f
 const READY = { top: { n: "Al top", f: 1 }, ok: { n: "Normale", f: 1 }, low: { n: "Stanco / giù", f: 0.9 } };
 function lastWorkoutBefore(date) { const l = Object.values(D.sessions).filter(s => s.date < date && hasData(s)).sort((a, b) => a.date < b.date ? -1 : 1); return l[l.length - 1] || null; }
 function pauseInfo(date) { if (PIC.has(date)) return PIC.get(date); const v = pauseInfo0(date); PIC.set(date, v); return v; }
-function pauseInfo0(date) { const l = lastWorkoutBefore(date); if (!l) return { days: null, f: 1 }; const days = Math.round((new Date(date) - new Date(l.date)) / 864e5); return { days, f: 1, back: days >= 10 }; }
+function pauseInfo0(date) { const l = lastWorkoutBefore(date); if (!l) return { days: null, f: 1 }; const days = Math.round((new Date(date) - new Date(l.date)) / 864e5);
+  return { days, f: 1, back: days >= 10, from: l.date, why: awayIn(isoAdd(l.date, 1), isoAdd(date, -1)) }; }
+// ---------- Pause: vacanza, malattia (04/12/2026, richiesta dell'utente: "se salto settimane o giorni c'è un motivo, non è da calcolare") ----------
+// D.away = [{id, from, to, why: "vac" | "sick" | "other"}] (nel backup). Una settimana con 4+ giorni di pausa è "giustificata":
+// non rompe le settimane di fila, il punto della settimana non segnala giorni mancanti né fatica, la scheda non invecchia nei giorni di pausa.
+const AWAY = { vac: { i: "🏖", n: "Vacanza", a: "in vacanza" }, sick: { i: "🤒", n: "Malattia", a: "malato" }, other: { i: "⏸", n: "Pausa", a: "in pausa" } };
+const isoAdd = (iso, n) => { const t = new Date(iso + "T12:00"); t.setDate(t.getDate() + n); return t.toISOString().slice(0, 10); };
+const awayList = () => (D.away || []).filter(a => a && a.from && a.to).sort((a, b) => a.from < b.from ? -1 : 1);
+const awayOn = d => awayList().find(a => d >= a.from && d <= a.to) || null;
+function awayDays(a, z) { let n = 0; for (const p of awayList()) { const f = p.from > a ? p.from : a, t = p.to < z ? p.to : z; if (f <= t) n += Math.round((new Date(t + "T12:00") - new Date(f + "T12:00")) / 864e5) + 1; } return n; }
+const weekAway = mon => awayDays(mon, isoAdd(mon, 6)) >= 4;
+// motivo principale di un periodo (quello con più giorni), o null
+function awayIn(a, z) { let best = null, bn = 0; for (const p of awayList()) { const f = p.from > a ? p.from : a, t = p.to < z ? p.to : z; if (f > t) continue; const n = Math.round((new Date(t + "T12:00") - new Date(f + "T12:00")) / 864e5) + 1; if (n > bn) { bn = n; best = p; } } return best; }
+function addAway(from, to, why) { if (!from || !to) return; if (to < from) [from, to] = [to, from]; D.away = [...(D.away || []), { id: Date.now().toString(36), from, to, why: why || "vac" }]; PIC.clear(); save(); }
+function delAway(id) { D.away = (D.away || []).filter(a => a.id !== id); PIC.clear(); save(); }
 function condition(s) {
   const r = READY[s.readiness || "ok"] || READY.ok, p = s.ignorePause ? { days: null, f: 1 } : pauseInfo(s.date);
   const dl = typeof isDeload === "function" && isDeload(s);

@@ -104,22 +104,24 @@ function weekStatus() {
 const PLAN_DAYS = 28;
 function planAge() {
   const p = plan(); if (!p || !p.from) return "";
-  const n = Math.max(1, Math.round((new Date(todayISO() + "T12:00") - new Date(p.from + "T12:00")) / 864e5) + 1), wk = Math.ceil(n / 7), over = n > PLAN_DAYS;
+  const off = awayDays(p.from, todayISO()), n = Math.max(1, Math.round((new Date(todayISO() + "T12:00") - new Date(p.from + "T12:00")) / 864e5) + 1 - off), wk = Math.ceil(n / 7), over = n > PLAN_DAYS; // giorni di pausa non contati (04/12/2026)
   const C = 2 * Math.PI * 16, f = Math.min(1, n / PLAN_DAYS);
   return `<div class="pl-age${over ? " over" : ""}" aria-label="Scheda in uso da ${n} giorni">
     <svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="16" class="tr"/><circle cx="20" cy="20" r="16" class="pg" stroke-dasharray="${(C * f).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 20 20)"/><text x="20" y="24.5" text-anchor="middle">${n}</text></svg>
-    <div><span>Scheda da ${n === 1 ? "1 giorno" : n + " giorni"}</span><small>${over ? "4 settimane passate: chiedi la nuova al PT" : `settimana ${wk} di ${PLAN_DAYS / 7}`}</small>${n >= 21 ? `<button type="button" class="chip rep-go" data-report>📋 Report per il PT</button>` : ""}</div></div>`;
+    <div><span>Scheda da ${n === 1 ? "1 giorno" : n + " giorni"}</span><small>${over ? "4 settimane passate: chiedi la nuova al PT" : `settimana ${wk} di ${PLAN_DAYS / 7}`}${off ? ` · ${off} gg di pausa non contati` : ""}</small>${n >= 21 ? `<button type="button" class="chip rep-go" data-report>📋 Report per il PT</button>` : ""}</div></div>`;
 }
 function renderWeek() {
   const box = $("week"); if (!box) return;
-  const w = weekStatus(), left = w.filter(x => !x.done).length;
-  box.innerHTML = `<div class="wk-h">${planAge()}<div class="wk-s"><span>Questa settimana</span><b>${left ? `${left === 1 ? "manca" : "mancano"} ${left}` : "completa ✓"}</b>${(st => st.n >= 2 ? `<small class="streak">🔥 ${st.n} settimane di fila</small>` : "")(streakInfo())}</div></div>
+  const w = weekStatus(), left = w.filter(x => !x.done).length, aw = awayOn(todayISO()), wa = !aw && weekAway(weekStart(todayISO())) && awayIn(weekStart(todayISO()), isoAdd(weekStart(todayISO()), 6));
+  const st = aw ? `${AWAY[aw.why].i} ${AWAY[aw.why].a} fino al ${fmtDate(aw.to).slice(0, 5)}` : wa ? `${AWAY[wa.why].i} settimana di ${AWAY[wa.why].n.toLowerCase()}` : left ? `${left === 1 ? "manca" : "mancano"} ${left}` : "completa ✓";
+  box.innerHTML = `<div class="wk-h">${planAge()}<div class="wk-s"><span>Questa settimana</span><b>${st}</b><button type="button" class="awbtn" id="awBtn">${aw ? "✎ Pausa" : "🏖 Pausa"}</button>${(st => st.n >= 2 ? `<small class="streak">🔥 ${st.n} settimane di fila</small>` : "")(streakInfo())}</div></div>
     <div class="wk-r" role="group" aria-label="Giorno">${w.map(x => `<button class="wk ${x.done ? "done" : x.part ? "part" : ""}${x.d.id === S.day ? " sel" : ""}" data-d="${x.d.id}" aria-pressed="${x.d.id === S.day}">
       <span class="wk-i">${x.done ? "✓" : x.part ? "◐" : ""}</span><b>${esc(x.d.id)}</b>
       <em>${esc(x.d.name)}</em>
       <small>${x.done || x.part ? `${x.when} · ${esc(x.gym)}` : "da fare"}</small></button>`).join("")}</div>`;
   box.querySelectorAll("[data-d]").forEach(b => b.onclick = () => { if (b.dataset.d === S.day) return; S.day = b.dataset.d; S.open.clear(); S.exOpen.clear(); persistPrefs(); render(); scrollTo(0, 0); });
   { const rb = box.querySelector("[data-report]"); if (rb) rb.onclick = openReport; }
+  $("awBtn").onclick = () => openAway();
   { const mon = weekStart(todayISO()); if (!left && D.prefs.weekCel !== mon && weekFull(mon)) { D.prefs.weekCel = mon; save(); const st = streakInfo(); celebrate("🔥 Settimana completa!", st.n >= 2 ? `${st.n} settimane di fila` : "Tutti i giorni della scheda fatti"); } }
 }
 function renderSite() {

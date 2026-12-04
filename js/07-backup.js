@@ -26,6 +26,7 @@ function mergeData(inc) {
   for (const g of Object.keys(inc.steps || {})) { D.steps = D.steps || {}; D.steps[g] = { ...(inc.steps[g] || {}), ...(D.steps[g] || {}) }; }
   D.rest = { ...(inc.rest || {}), ...(D.rest || {}) }; D.setDur = { ...(inc.setDur || {}), ...(D.setDur || {}) }; D.resets = { ...(inc.resets || {}), ...(D.resets || {}) };
   for (const g of Object.keys(inc.machines || {})) { D.machines = D.machines || {}; D.machines[g] = { ...(inc.machines[g] || {}), ...(D.machines[g] || {}) }; }
+  if (Array.isArray(inc.away)) { const have = new Set((D.away || []).map(a => a.id)); D.away = [...(D.away || []), ...inc.away.filter(a => a && !have.has(a.id))]; } // pause (04/12/2026)
   if (Array.isArray(inc.body)) { const have = new Set((D.body || []).map(b => b.id)); D.body = [...(D.body || []), ...inc.body.filter(b => b && !have.has(b.id))]; }
   if (typeof mergeFood === "function") mergeFood(inc); // sezione Cibo (20/11/2026)
   return added;

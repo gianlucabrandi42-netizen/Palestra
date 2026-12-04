@@ -100,9 +100,10 @@ function renderLog0() {
   $("ready").querySelectorAll("button").forEach(b => b.onclick = () => { setSess({ readiness: b.dataset.r }); togglePanel(false); });
   const pi = pauseInfo(S.date);
   $("pauseNag").innerHTML = pi.back && !sess.ignorePause
-    ? `<div class="nag info"><span><b>Rientro dopo ${pi.days} giorni.</b> Oggi rifai i carichi dell'ultima volta, senza aumenti. Se una serie viene 3 reps o più sotto il target, scendi di un salto nella serie dopo.${pi.days >= 35 ? " Dopo più di 5 settimane usa la prima serie come prova." : ""} Non conta per i progressi.</span><button class="btn sm" id="noPause">Non è un rientro</button></div>`
+    ? `<div class="nag info"><span><b>Rientro dopo ${pi.days} giorni${pi.why ? ` (${AWAY[pi.why.why].n.toLowerCase()})` : ""}.</b>${pi.why && pi.why.why === "sick" ? " Dopo la malattia ascolta il corpo: se ti senti fiacco, scegli «Stanco / giù» in alto." : ""} Oggi rifai i carichi dell'ultima volta, senza aumenti. Se una serie viene 3 reps o più sotto il target, scendi di un salto nella serie dopo.${pi.days >= 35 ? " Dopo più di 5 settimane usa la prima serie come prova." : ""} Non conta per i progressi.</span>${pi.why ? "" : `<button class="btn sm" id="awVac">🏖 Ero in vacanza</button><button class="btn sm" id="awSick">🤒 Ero malato</button>`}<button class="btn sm ghost" id="noPause">Non è un rientro</button></div>`
     : sess.ignorePause && pi.back ? `<div class="nag info"><span>Pausa di ${pi.days} giorni ignorata.</span><button class="btn sm" id="noPause">Riattiva</button></div>` : "";
   if ($("noPause")) $("noPause").onclick = () => setSess({ ignorePause: !sess.ignorePause });
+  [["awVac", "vac"], ["awSick", "sick"]].forEach(([id, why]) => { if ($(id)) $(id).onclick = () => { addAway(isoAdd(pi.from, 1), isoAdd(S.date, -1), why); toast(`${AWAY[why].i} Segnato: ${AWAY[why].n.toLowerCase()} dal ${fmtDate(isoAdd(pi.from, 1)).slice(0, 5)} al ${fmtDate(isoAdd(S.date, -1)).slice(0, 5)}`); render(); }; });
   if (applyPlannedDeload()) save();
   { const wk = weekStart(todayISO()), stalls = plan().days.flatMap(dd => dd.ex.filter(e => !e.nolog && stallInfo(e, S.gym)).map(e => e.name));
     let h = "";

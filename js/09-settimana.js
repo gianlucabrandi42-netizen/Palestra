@@ -34,7 +34,8 @@ function weekReview(mon) {
     });
   }
   R.days = p.days.map(d => ({ id: d.id, name: d.name, done: done.has(d.id) }));
-  R.missing = R.days.filter(d => !d.done);
+  R.awayN = awayDays(mon, sun); R.away = R.awayN ? awayIn(mon, sun) : null; R.awayWeek = weekAway(mon); // vacanza / malattia (04/12/2026)
+  R.missing = R.awayN >= 2 ? [] : R.days.filter(d => !d.done); // con 2+ giorni di pausa i giorni mancanti non si segnalano
   // esercizio per esercizio e per palestra: serie migliore pulita della settimana contro l'ultima volta prima (record = meglio di sempre)
   const exs = []; p.days.forEach(d => d.ex.forEach(e => { if (!e.nolog && !exs.some(x => x.key === e.key)) exs.push(e); }));
   for (const g of GYMS.map(x => x.id)) for (const e of exs) {
@@ -70,9 +71,10 @@ function weekReview(mon) {
     [R.down.length >= 3 && R.down.length > R.up.length ? 1 : 0, "forza in calo"]].filter(x => x[0]);
   R.score = R.fatigue.reduce((t, x) => t + x[0], 0);
   const recentDl = [...deloadWeeks()].some(w => w <= next && (new Date(next) - new Date(w)) / 864e5 <= 28);
+  if (R.awayWeek) { R.fatigue = []; R.score = 0; }
   R.proposeDeload = !R.deload && R.score >= 3 && !recentDl && D.prefs.deloadPlan !== next && D.prefs.deloadNo !== next && !deloadWeeks().has(next);
   // settimana della scheda contata come nel cerchio "Scheda da N giorni" (planAge): oggi se la settimana dopo è quella in corso
-  { const at = next === weekStart(todayISO()) ? todayISO() : next, n = p.from ? Math.max(1, Math.round((new Date(at + "T12:00") - new Date(p.from + "T12:00")) / 864e5) + 1) : 1;
+  { const at = next === weekStart(todayISO()) ? todayISO() : next, n = p.from ? Math.max(1, Math.round((new Date(at + "T12:00") - new Date(p.from + "T12:00")) / 864e5) + 1 - awayDays(p.from, at)) : 1;
     R.phase = phaseOf(Math.ceil(n / 7)); }
   R.next = next;
   return R;
@@ -81,11 +83,12 @@ function weekReview(mon) {
 function reviewActions(R) {
   const A = [], two = L => L.slice(0, 2).join(" e ") + (L.length > 2 ? ` (+${L.length - 2})` : "");
   if (R.deload) return [["🔋", "Scarico fatto: questa settimana si riparte dai carichi pieni dell'ultima volta."]];
+  if (R.awayWeek) return [[AWAY[R.away.why].i, R.away.why === "sick" ? "Al rientro carichi dell'ultima volta, senza aumenti: se ti senti fiacco segna «Stanco / giù» e non forzare." : "Al rientro l'app ripropone i carichi dell'ultima volta: riparti da lì, senza recuperare i giorni persi."]];
   if (R.proposeDeload) A.push(["🔋", `Fatica accumulata (${R.fatigue.map(x => x[1]).join(", ")}): settimana di scarico, poi riparti più forte.`]);
   if (R.pain.size) A.push(["⚠️", `Fastidio a ${two([...R.pain])}: niente aumenti lì, e dillo al PT.`]);
   if (R.stalls.length && !R.proposeDeload) A.push(["⏸", `${two(R.stalls)} ${R.stalls.length === 1 ? "è fermo" : "sono fermi"}: salto più piccolo o una rep in più, recuperi pieni.`]);
   if (R.missing.length && R.sessions) A.push(["📅", `Mancava ${listIt(R.missing.map(d => d.id))}: questa settimana punta a ${R.days.length === 3 ? "tutti e 3 i giorni" : "tutti i giorni"}.`]);
-  if (!R.sessions) A.push(["📅", "Nessuna seduta: riparti con i carichi dell'ultima volta, senza recuperare tutto in un giorno."]);
+  if (!R.sessions && !R.awayN) A.push(["📅", "Nessuna seduta: riparti con i carichi dell'ultima volta, senza recuperare tutto in un giorno."]);
   if (R.sets >= 10 && R.d2 / R.sets > 0.15) A.push(["〰️", `Serie sporche al ${pct(R.d2, R.sets)}%: dove succede scendi di un salto e falle pulite.`]);
   if (R.longR >= 3) A.push(["⏱", `${R.longR} recuperi lunghi: usa il timer, le serie aiutate dalla pausa non fanno salire.`]);
   if (R.sets >= 10 && R.easy / R.sets > 0.3) A.push(["🚀", `${pct(R.easy, R.sets)}% di serie facili: quando l'app propone di salire, sali.`]);
@@ -103,6 +106,7 @@ function reviewGood(R) {
   return G.slice(0, 3);
 }
 function reviewTitle(R) {
+  if (R.awayWeek) return [AWAY[R.away.why].i, R.away.why === "sick" ? "Settimana di stop per malattia" : R.away.why === "vac" ? "Settimana di vacanza" : "Settimana di pausa"];
   if (!R.sessions) return ["😶", "Settimana senza allenamenti"];
   if (R.deload) return ["🔋", "Settimana di scarico"];
   if (R.proposeDeload) return ["🔋", "Settimana pesante: è ora di recuperare"];
@@ -129,6 +133,8 @@ function reviewHTML(R) {
     ${typeof foodDecBox === "function" ? foodDecBox(R) : ""}
     ${R.proposeDeload ? `<div class="rv-dl"><span>🔋 Scarico ${nextTxt}: carichi −35% e una serie in meno, poi si riparte.</span><button class="btn sm primary" data-rv="dl">Sì, pianificalo</button><button class="btn sm ghost" data-rv="nodl">No</button></div>` : ""}
     ${!R.deload && (D.prefs.deloadPlan === R.next || deloadWeeks().has(R.next)) ? `<p class="rv-note">🔋 Scarico ${D.prefs.deloadPlan === R.next ? "pianificato" : "attivo"} dal ${fmtDate(R.next).slice(0, 5)} <button class="lnk sm" data-rv="undl">Annulla</button></p>` : ""}
+    ${!R.awayN && R.days.some(d => !d.done) ? `<div class="rv-aw"><span>Giorni saltati per vacanza o malattia?</span><button class="chip" data-rv="awv">🏖 Vacanza</button><button class="chip" data-rv="aws">🤒 Malattia</button></div>` : ""}
+    ${R.awayN ? `<p class="rv-note">${AWAY[R.away.why].i} ${R.awayN} ${R.awayN === 1 ? "giorno" : "giorni"} di ${AWAY[R.away.why].n.toLowerCase()} in questa settimana: non contano. <button class="linkbtn" data-rv="awm">Modifica</button></p>` : ""}
     <p class="rv-l">Settimana in breve</p>
     <p class="rv-s">${R.sessions} ${R.sessions === 1 ? "seduta" : "sedute"}${Object.keys(R.gyms).length ? " (" + Object.entries(R.gyms).map(([g, n]) => `${(GYMS.find(x => x.id === g) || {}).name?.split(" ")[0] || g} ${n}`).join(" · ") + ")" : ""}${durAvg ? ` · ~${Math.round(durAvg / 60000)} min l'una` : ""}${R.sets ? ` · ${R.sets} serie: ${R.d1} con 1 rep sporca, ${R.d2} sporche, ${R.easy} facili, ${R.hard} al limite` : ""}${R.longR ? ` · ${R.longR} recuperi lunghi` : ""}.
       ${R.up.length || R.down.length ? `<br>↑ ${R.up.length} esercizi meglio dell'ultima volta${R.down.length ? ` · ↓ ${R.down.length} sotto (${esc(R.down.slice(0, 2).join(", "))})` : ""}.` : ""}
@@ -153,6 +159,10 @@ function reviewAct(a, R, btn) {
   if (a === "nodl") { D.prefs.deloadNo = R.next; save(); }
   if (a === "undl") { if (D.prefs.deload === R.next) { delete D.prefs.deload; D.prefs.deloads = (D.prefs.deloads || []).filter(w => w !== R.next); } delete D.prefs.deloadPlan; save(); }
   if (a === "ai") return coachAsk(R, btn);
+  if (a === "awv" || a === "aws") { // giorni della settimana senza allenamento → pausa (dal primo all'ultimo giorno senza sedute)
+    const t = todayISO(), z = R.sun < t ? R.sun : isoAdd(t, -1), days = []; for (let d = R.mon; d <= z; d = isoAdd(d, 1)) if (!Object.values(D.sessions).some(s => s.date === d && hasData(s))) days.push(d);
+    if (days.length) { addAway(days[0], days[days.length - 1], a === "awv" ? "vac" : "sick"); toast("Pausa segnata"); } }
+  if (a === "awm") return openAway();
   renderReview();
 }
 // commento dell'IA: solo numeri e nomi degli esercizi, niente dati personali; una volta per settimana (poi resta salvato)
@@ -182,3 +192,39 @@ function reviewNag() {
   return `<div class="nag info rv-nag"><span>${ic} <b>Il punto della settimana è pronto:</b> ${esc(t.toLowerCase())}${R.proposeDeload ? " · scarico consigliato" : ""}.</span><button class="btn sm" id="rvGo">Apri</button></div>`;
 }
 function openReview() { RV_MON = null; S.view = "prog"; render(); setTimeout(() => { const b = $("review"); if (b) b.scrollIntoView({ block: "start", behavior: "smooth" }); }, 60); }
+// ---------- Pause: vacanza, malattia (04/12/2026) — riquadro per segnarle e vederle ----------
+let AWF = null; // modulo aperto: {why, from, to}
+function openAway(pre) {
+  const sh = $("isheet"); closeSheet(); S.sheet = null;
+  const t = todayISO(), cur = awayOn(t);
+  AWF = pre || (cur ? null : { why: "vac", from: t, to: isoAdd(t, 6) });
+  setTimeout(() => { sh.hidden = false; document.documentElement.classList.add("noscroll"); sh.classList.remove("on"); void sh.offsetWidth; sh.classList.add("on"); drawAway(); }, 230);
+}
+function drawAway() {
+  const sh = $("isheet"), L = awayList().slice().reverse(), t = todayISO(), f = AWF;
+  sh.querySelector(".is-h").innerHTML = `<b>🏖 Pause</b><div class="rx"><span>vacanza o malattia: quei giorni non contano</span></div>`;
+  sh.querySelector(".is-c").innerHTML = `<div class="aw">
+    <p class="aw-i">I giorni di pausa non rompono le settimane di fila, non fanno invecchiare la scheda, e il punto della settimana non li segna come allenamenti saltati. Al rientro l'app ripropone i carichi dell'ultima volta.</p>
+    ${f ? `<div class="aw-f">
+      <div class="seg aw-why" role="group" aria-label="Motivo">${Object.entries(AWAY).map(([k, v]) => `<button data-why="${k}" aria-pressed="${f.why === k}">${v.i} ${v.n}</button>`).join("")}</div>
+      <div class="aw-d"><label>Dal<input type="date" id="awFrom" value="${f.from}"></label><label>Al<input type="date" id="awTo" value="${f.to}"></label></div>
+      <div class="aw-q"><button class="chip" data-q="w">Questa settimana</button><button class="chip" data-q="l">Settimana scorsa</button><button class="chip" data-q="g">Dall'ultimo allenamento a ieri</button></div>
+      <button class="btn primary" id="awSave">Segna la pausa</button></div>`
+      : `<button class="btn" id="awNew">+ Segna una pausa</button>`}
+    ${L.length ? `<p class="rv-l">Pause segnate</p><ul class="aw-l">${L.map(a => `<li><span>${AWAY[a.why] ? AWAY[a.why].i : "⏸"} <b>${esc((AWAY[a.why] || AWAY.other).n)}</b> ${fmtDate(a.from).slice(0, 5)} → ${fmtDate(a.to).slice(0, 5)}${a.from <= t && a.to >= t ? " · in corso" : ""}</span>${a.from <= t && a.to >= t ? `<button class="chip" data-end="${a.id}">Finita oggi</button>` : ""}<button class="aw-x" data-del="${a.id}" aria-label="Togli">✕</button></li>`).join("")}</ul>` : ""}
+  </div>`;
+  const c = sh.querySelector(".is-c");
+  c.querySelectorAll("[data-why]").forEach(b => b.onclick = () => { AWF.why = b.dataset.why; drawAway(); });
+  const rd = () => { AWF.from = $("awFrom").value || AWF.from; AWF.to = $("awTo").value || AWF.to; };
+  if ($("awFrom")) { $("awFrom").onchange = rd; $("awTo").onchange = rd; }
+  c.querySelectorAll("[data-q]").forEach(b => b.onclick = () => {
+    const m = weekStart(t);
+    if (b.dataset.q === "w") { AWF.from = m; AWF.to = isoAdd(m, 6); }
+    if (b.dataset.q === "l") { AWF.from = prevMon(m); AWF.to = isoAdd(prevMon(m), 6); }
+    if (b.dataset.q === "g") { const l = lastWorkoutBefore(t); AWF.from = l ? isoAdd(l.date, 1) : isoAdd(t, -7); AWF.to = isoAdd(t, -1); }
+    drawAway(); });
+  if ($("awSave")) $("awSave").onclick = () => { rd(); addAway(AWF.from, AWF.to, AWF.why); toast(`${AWAY[AWF.why].i} Pausa segnata`); AWF = null; drawAway(); render(); };
+  if ($("awNew")) $("awNew").onclick = () => { AWF = { why: "vac", from: t, to: isoAdd(t, 6) }; drawAway(); };
+  c.querySelectorAll("[data-del]").forEach(b => b.onclick = () => { delAway(b.dataset.del); drawAway(); render(); });
+  c.querySelectorAll("[data-end]").forEach(b => b.onclick = () => { const a = (D.away || []).find(x => x.id === b.dataset.end); if (a) { a.to = isoAdd(t, -1) < a.from ? a.from : isoAdd(t, -1); save(); } drawAway(); render(); });
+}
