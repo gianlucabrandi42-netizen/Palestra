@@ -295,9 +295,17 @@ function setSec(ex, i, r) {
 // 22/11/2026 (richiesta dell'utente): 5" per posizionarsi prima della serie e 5" per levarsi dall'esercizio dopo,
 // tolti dal recupero misurato, così non risultano come recupero in più
 const SETUP_SEC = 10;
-const restGap = (a, b, ex, i) => a && b && a.at && b.at && b.at > a.at ? Math.max(0, Math.round((b.at - a.at) / 1000) - setSec(ex, i, b) - SETUP_SEC) : null;
+// 04/12/2026 (richiesta dell'utente): serie scritta in ritardo (r.late, "me ne sono dimenticato") → l'ora non è quella vera:
+// il recupero prima e dopo quella serie non si misura (niente colori, niente "recupero lungo", niente medie)
+const restGap = (a, b, ex, i) => a && b && a.at && b.at && b.at > a.at && !a.late && !b.late ? Math.max(0, Math.round((b.at - a.at) / 1000) - setSec(ex, i, b) - SETUP_SEC) : null;
 const isLong = (sec, plan, buddy) => sec != null && sec > plan * (buddy ? 2 : 1.5) && sec > plan + 30;
-const lrOn = r => !!(r && r.lr && !r.lrOk);
+const lrOn = r => !!(r && r.lr && !r.lrOk && !r.late);
+// segna / toglie "scritta in ritardo" sulla serie i
+function setLate(ex, i, on) {
+  const s = JSON.parse(JSON.stringify(current())), r = s.ex[ex.key] && s.ex[ex.key][i]; if (!r) return;
+  if (on) r.late = true; else delete r.late;
+  s.updatedAt = Date.now(); D.sessions[s.id] = s; save();
+}
 // ---------- durata dell'allenamento: dal primo inserimento all'ultimo (sessione.t0 / t1), tasti Inizia / Fine (tEnd) ----------
 function stampTime(s) { if (s.date !== todayISO()) return; const n = Date.now(); if (!s.t0) s.t0 = n; s.t1 = n; }
 const fmtDur = ms => { const m = Math.max(1, Math.round(ms / 60000)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`; };

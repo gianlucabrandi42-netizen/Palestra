@@ -259,13 +259,17 @@ function renderLog0() {
       const fb = row.querySelector(".fb"), dq = row.querySelector(".dq");
       const isDirty = () => dN(exSets(current(), ex.key)[i]);
       const upd = () => {
-        if (row._gap) { const all = exSets(current(), ex.key), g = restGap(all[i - 1], all[i], ex, i), pl = restFor(ex);
-          row._gap.hidden = g == null; if (g != null) {
+        if (row._gap) { const all = exSets(current(), ex.key), g = restGap(all[i - 1], all[i], ex, i), pl = restFor(ex), late = all[i] && all[i].late;
+          row._gap.hidden = g == null && !late;
+          if (late) { row._gap.className = "rgap late"; row._gap.innerHTML = `<span>⏱ recupero non misurato · S${i + 1} scritta in ritardo</span><button type="button" class="rglate" data-late="0">Annulla</button>`; }
+          if (g != null) {
             // colore (19/11/2026, richiesta dell'utente): tempo tra le due serie confrontato con recupero previsto + durata stimata della serie.
             // verde = nei tempi (tolleranza 15"); rosso = recupero lungo, stessa soglia del messaggio "Recupero lungo" (isLong); arancione = in mezzo
             const ov = Math.round((g - pl) / 5) * 5, cl = isLong(g, pl, !!current().buddy) ? "red" : g > pl + 15 ? "orange" : "green";
             row._gap.className = "rgap " + cl;
-            row._gap.innerHTML = `<span>recupero ${fmtSec(Math.round(g / 5) * 5)}${cl !== "green" ? ` <b>+${fmtSec(ov)}</b>` : ""}</span><small>previsto ${fmtSec(pl)} · serie ~${setSec(ex, i, all[i])}" · cambio 10"</small>`; } }
+            row._gap.innerHTML = `<span>recupero ${fmtSec(Math.round(g / 5) * 5)}${cl !== "green" ? ` <b>+${fmtSec(ov)}</b>` : ""}</span>${cl !== "green" ? `<button type="button" class="rglate" data-late="1">✎ Scritta in ritardo</button>` : ""}<small>previsto ${fmtSec(pl)} · serie ~${setSec(ex, i, all[i])}" · cambio 10"</small>`; }
+          const lb = row._gap.querySelector(".rglate");
+          if (lb) { lb.onmousedown = e => e.preventDefault(); lb.onclick = () => { setLate(ex, i, lb.dataset.late === "1"); upd(); const nx = [...setsEl.querySelectorAll(".set")].find(x => x._i === i + 1); if (nx && nx._upd) nx._upd(); }; } }
         const cr = exSets(current(), ex.key)[i] || {}, fv = feelOf(cr);
         judge(kg, rp, fb, tn, rr, { ...jc, step: stp.v, last: i >= need(ex, current()) - 1 }, isDirty(), cr.eff, goal);
         { const pv = i > 0 ? exSets(current(), ex.key)[i - 1] : null, k = num(kg.value), rv = num(rp.value);
@@ -278,8 +282,10 @@ function renderLog0() {
         if (cr.help && num(rp.value) != null && !cr.dirty) { fb.className = "fb prog"; fb.hidden = false; fb.textContent = "🤝 Aiutata: prossima volta da solo"; }
         if (lrOn(cr) && num(rp.value) != null && !cr.dirty) {
           fb.className = "fb prog"; fb.hidden = false;
-          fb.innerHTML = `<span>⏱ Pausa ~${fmtSec(cr.lr)}: non conta per salire</span><button type="button" class="lrok">Non ha influito</button>`;
-          const b = fb.querySelector(".lrok"); b.onmousedown = e => e.preventDefault();
+          fb.innerHTML = `<span>⏱ Pausa ~${fmtSec(cr.lr)}</span><button type="button" class="lrok late">Scritta tardi</button><button type="button" class="lrok">Non ha influito</button>`;
+          const bl = fb.querySelector(".lrok.late"); bl.onmousedown = e => e.preventDefault();
+          bl.onclick = () => { setLate(ex, i, true); upd(); const nx = [...setsEl.querySelectorAll(".set")].find(x => x._i === i + 1); if (nx && nx._upd) nx._upd(); };
+          const b = fb.querySelector(".lrok:not(.late)"); b.onmousedown = e => e.preventDefault();
           b.onclick = () => { const s2 = JSON.parse(JSON.stringify(current())); s2.ex[ex.key][i] = { ...s2.ex[ex.key][i], lrOk: true }; s2.updatedAt = Date.now(); D.sessions[s2.id] = s2; save(); upd(); };
         }
         const has = num(rp.value) != null;

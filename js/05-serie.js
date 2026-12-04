@@ -310,7 +310,7 @@ function edit(ex, i, field, val) {
   const v = field === "dirty" ? (val ? (+val || 1) : undefined) : field === "eff" ? (val || undefined) : num(val);
   s.ex[ex.key][i] = { ...s.ex[ex.key][i], [field]: v };
   if (field === "reps") { const r = s.ex[ex.key][i], d = dayObj(), idx = d.ex.findIndex(e => e.key === ex.key);
-    if (v == null) { delete r.at; delete r.lr; delete r.lrOk; }
+    if (v == null) { delete r.at; delete r.lr; delete r.lrOk; delete r.late; }
     else if (!r.at && s.date === todayISO()) { r.at = Date.now();
       const g = i > 0 && !circGroup(d, idx) ? restGap(s.ex[ex.key][i - 1], r, ex, i) : null; if (isLong(g, restFor(ex), s.buddy)) r.lr = g; } }
   if (v != null && !["dirty", "eff"].includes(field) && !(s.ord || []).includes(ex.key)) s.ord = [...(s.ord || []), ex.key]; // ordine reale di esecuzione
