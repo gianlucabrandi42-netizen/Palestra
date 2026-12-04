@@ -87,8 +87,10 @@ function updateProgress() { renderWeek();
 // ---------- questa settimana: quali giorni della scheda hai fatto (tutte e due le palestre) e quali mancano ----------
 const WD = ["dom", "lun", "mar", "mer", "gio", "ven", "sab"];
 function weekStart(iso) { const t = new Date(iso + "T12:00"); t.setDate(t.getDate() - ((t.getDay() + 6) % 7)); return t.toISOString().slice(0, 10); }
-function weekStatus() {
-  const p = plan(), today = todayISO(), mon = weekStart(today), sun = (() => { const t = new Date(mon + "T12:00"); t.setDate(t.getDate() + 6); return t.toISOString().slice(0, 10); })();
+// scheda in uso in una settimana (per le settimane passate può essere una archiviata)
+function planAt(mon) { const sun = isoAdd(mon, 6), L = SCHEDE.filter(x => x.from && x.from <= sun && (!x.to || x.to >= mon)).sort((a, b) => a.from < b.from ? 1 : -1); return L[0] || plan(); }
+function weekStatus(mon0) {
+  const today = todayISO(), mon = mon0 || weekStart(today), p = mon0 ? planAt(mon) : plan(), sun = isoAdd(mon, 6);
   const ss = Object.values(D.sessions).filter(s => s.plan === p.id && s.date >= mon && s.date <= sun && hasData(s));
   return p.days.map(d => {
     let best = null;
@@ -97,7 +99,7 @@ function weekStatus() {
       if (!best || f > best.f || (f === best.f && s.date > best.s.date)) best = { s, f };
     }
     const g = best && GYMS.find(x => x.id === best.s.gym);
-    return { d, done: !!best && best.f >= 0.75, part: !!best && best.f < 0.75, when: best ? (best.s.date === today ? "oggi" : WD[new Date(best.s.date + "T12:00").getDay()]) : "", gym: g ? (g.short || g.name.split(" ")[0]) : "" };
+    return { d, s: best && best.s, done: !!best && best.f >= 0.75, part: !!best && best.f < 0.75, when: best ? (best.s.date === today ? "oggi" : WD[new Date(best.s.date + "T12:00").getDay()] + (mon0 ? " " + best.s.date.slice(8, 10) : "")) : "", gym: g ? (g.short || g.name.split(" ")[0]) : "" };
   });
 }
 // da quanto tempo fai la scheda attiva: cerchio che si riempie in 4 settimane (il PT la cambia circa ogni mese)
@@ -110,19 +112,37 @@ function planAge() {
     <svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="16" class="tr"/><circle cx="20" cy="20" r="16" class="pg" stroke-dasharray="${(C * f).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 20 20)"/><text x="20" y="24.5" text-anchor="middle">${n}</text></svg>
     <div><span>Scheda da ${n === 1 ? "1 giorno" : n + " giorni"}</span><small>${over ? "4 settimane passate: chiedi la nuova al PT" : `settimana ${wk} di ${PLAN_DAYS / 7}`}${off ? ` · ${off} gg di pausa non contati` : ""}</small>${n >= 21 ? `<button type="button" class="chip rep-go" data-report>📋 Report per il PT</button>` : ""}</div></div>`;
 }
+// "Questa settimana" con le frecce per le settimane prima (04/12/2026, richiesta dell'utente: "scegliere la settimana per controllare
+// qualcosa o segnare un'assenza"): S.wkOff = 0 questa settimana, -1 la scorsa…; tocco su un giorno fatto = apre quella seduta.
 function renderWeek() {
   const box = $("week"); if (!box) return;
-  const w = weekStatus(), left = w.filter(x => !x.done).length, aw = awayOn(todayISO()), wa = !aw && weekAway(weekStart(todayISO())) && awayIn(weekStart(todayISO()), isoAdd(weekStart(todayISO()), 6));
-  const st = aw ? `${AWAY[aw.why].i} ${AWAY[aw.why].a} fino al ${fmtDate(aw.to).slice(0, 5)}` : wa ? `${AWAY[wa.why].i} settimana di ${AWAY[wa.why].n.toLowerCase()}` : left ? `${left === 1 ? "manca" : "mancano"} ${left}` : "completa ✓";
-  box.innerHTML = `<div class="wk-h">${planAge()}<div class="wk-s"><span>Questa settimana</span><b>${st}</b><button type="button" class="awbtn" id="awBtn">${aw ? "✎ Pausa" : "🏖 Pausa"}</button>${(st => st.n >= 2 ? `<small class="streak">🔥 ${st.n} settimane di fila</small>` : "")(streakInfo())}</div></div>
-    <div class="wk-r" role="group" aria-label="Giorno">${w.map(x => `<button class="wk ${x.done ? "done" : x.part ? "part" : ""}${x.d.id === S.day ? " sel" : ""}" data-d="${x.d.id}" aria-pressed="${x.d.id === S.day}">
+  const cur = weekStart(todayISO()), off = Math.min(0, S.wkOff || 0), mon = isoAdd(cur, 7 * off), sun = isoAdd(mon, 6), now = off === 0;
+  const w = now ? weekStatus() : weekStatus(mon), left = w.filter(x => !x.done).length, done = w.length - left;
+  const aw = now ? awayOn(todayISO()) : null, wa = !aw && weekAway(mon) && awayIn(mon, sun), part = !aw && !wa && awayDays(mon, sun) ? awayIn(mon, sun) : null;
+  const st = aw ? `${AWAY[aw.why].i} ${AWAY[aw.why].a} fino al ${fmtDate(aw.to).slice(0, 5)}` : wa ? `${AWAY[wa.why].i} settimana di ${AWAY[wa.why].n.toLowerCase()}`
+    : now ? (left ? `${left === 1 ? "manca" : "mancano"} ${left}` : "completa ✓") : !left ? "completa ✓" : done ? `fatti ${done} di ${w.length}` : "nessun allenamento";
+  const lbl = now ? "Questa settimana" : off === -1 ? "Settimana scorsa" : `${fmtDate(mon).slice(0, 5)} – ${fmtDate(sun).slice(0, 5)}`;
+  const hasAw = !!(aw || awayDays(mon, sun));
+  box.innerHTML = `<div class="wk-h">${now ? planAge() : `<div class="wk-past">${fmtDate(mon).slice(0, 5)} – ${fmtDate(sun).slice(0, 5)}${planAt(mon).id !== plan().id ? `<small>${esc(planAt(mon).name)}</small>` : ""}<button type="button" class="lnk sm" id="wkNow">↩ Torna a oggi</button></div>`}<div class="wk-s">
+      <div class="wk-nav"><button type="button" class="wk-a" data-wk="-1" aria-label="Settimana prima">‹</button><span>${lbl}</span><button type="button" class="wk-a" data-wk="1" aria-label="Settimana dopo"${now ? " disabled" : ""}>›</button></div>
+      <b>${st}</b>${part ? `<small class="wk-aw">${AWAY[part.why].i} ${awayDays(mon, sun)} gg di ${AWAY[part.why].n.toLowerCase()}</small>` : ""}<button type="button" class="awbtn" id="awBtn">${hasAw ? "✎ Pausa" : "🏖 Pausa"}</button>${now ? (st => st.n >= 2 ? `<small class="streak">🔥 ${st.n} settimane di fila</small>` : "")(streakInfo()) : ""}</div></div>
+    <div class="wk-r${now ? "" : " past"}" role="group" aria-label="Giorno">${w.map(x => `<button class="wk ${x.done ? "done" : x.part ? "part" : ""}${now && x.d.id === S.day || !now && x.s && x.s.date === S.date && x.s.gym === S.gym ? " sel" : ""}" data-d="${x.d.id}"${x.s ? ` data-sd="${x.s.id}"` : ""} aria-pressed="${x.d.id === S.day}">
       <span class="wk-i">${x.done ? "✓" : x.part ? "◐" : ""}</span><b>${esc(x.d.id)}</b>
       <em>${esc(x.d.name)}</em>
-      <small>${x.done || x.part ? `${x.when} · ${esc(x.gym)}` : "da fare"}</small></button>`).join("")}</div>`;
-  box.querySelectorAll("[data-d]").forEach(b => b.onclick = () => { if (b.dataset.d === S.day) return; S.day = b.dataset.d; S.open.clear(); S.exOpen.clear(); persistPrefs(); render(); scrollTo(0, 0); });
+      <small>${x.done || x.part ? `${x.when} · ${esc(x.gym)}` : wa ? "in pausa" : now ? "da fare" : "non fatto"}</small></button>`).join("")}</div>`;
+  box.querySelectorAll("[data-wk]").forEach(b => b.onclick = () => { S.wkOff = Math.min(0, off + +b.dataset.wk); renderWeek(); });
+  if ($("wkNow")) $("wkNow").onclick = () => { S.wkOff = 0; if (S.date !== todayISO()) { S.date = todayISO(); S.open.clear(); S.exOpen.clear(); render(); } else renderWeek(); };
+  box.querySelectorAll("[data-d]").forEach(b => b.onclick = () => {
+    if (!now) { // settimana passata: apre la seduta di quel giorno, se c'è
+      const s = b.dataset.sd && D.sessions[b.dataset.sd];
+      if (!s) return toast(`${b.dataset.d} non fatto quella settimana · per segnarlo in ritardo scegli la data nella barra in alto`);
+      if (s.plan !== plan().id) return toast("Seduta di una scheda archiviata: la trovi in Progressi → Storico sedute");
+      S.gym = s.gym; S.day = s.day; S.date = s.date; S.open.clear(); S.exOpen.clear(); persistPrefs(); render(); scrollTo(0, 0); return;
+    }
+    if (b.dataset.d === S.day) return; S.day = b.dataset.d; S.open.clear(); S.exOpen.clear(); persistPrefs(); render(); scrollTo(0, 0); });
   { const rb = box.querySelector("[data-report]"); if (rb) rb.onclick = openReport; }
-  $("awBtn").onclick = () => openAway();
-  { const mon = weekStart(todayISO()); if (!left && D.prefs.weekCel !== mon && weekFull(mon)) { D.prefs.weekCel = mon; save(); const st = streakInfo(); celebrate("🔥 Settimana completa!", st.n >= 2 ? `${st.n} settimane di fila` : "Tutti i giorni della scheda fatti"); } }
+  $("awBtn").onclick = () => now ? openAway() : openAway(awayDays(mon, sun) ? null : { why: "vac", from: mon, to: sun < todayISO() ? sun : isoAdd(todayISO(), -1) });
+  { if (now && !left && D.prefs.weekCel !== mon && weekFull(mon)) { D.prefs.weekCel = mon; save(); const st = streakInfo(); celebrate("🔥 Settimana completa!", st.n >= 2 ? `${st.n} settimane di fila` : "Tutti i giorni della scheda fatti"); } }
 }
 function renderSite() {
   const box = $("site"); if (!box) return; const s = current();

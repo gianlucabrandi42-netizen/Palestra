@@ -1939,3 +1939,11 @@ html{touch-action:manipulation}
 .aw-why{gap:6px}
 .aw-why button{border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--ink);border-radius:12px;padding:9px 4px;font-size:13.5px;font-weight:700}
 .aw-why button[aria-pressed="true"]{background:var(--grad);color:#0d0d0d;border-color:transparent}
+/* Questa settimana: frecce per le settimane prima (04/12/2026) */
+.wk-nav{display:flex;align-items:center;gap:6px}
+.wk-a{width:30px;height:28px;border-radius:9px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--ink);font-size:17px;line-height:1;padding:0}
+.wk-a:disabled{opacity:.25}
+.wk-past{display:flex;flex-direction:column;gap:4px;align-items:flex-start;font-size:15px;font-weight:800;color:var(--ink)}
+.wk-past small{font-size:11px;font-weight:600;color:var(--muted)}
+.wk-aw{font-size:11px;color:var(--muted)}
+.wk-r.past .wk:not(.done):not(.part){opacity:.55}
