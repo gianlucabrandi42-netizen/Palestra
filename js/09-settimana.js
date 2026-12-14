@@ -24,7 +24,7 @@ function weekReview(mon) {
   for (const s of ss) {
     R.gyms[s.gym] = (R.gyms[s.gym] || 0) + 1; if (s.readiness === "low") R.low++; if (s.t0 && s.t1 && s.t1 > s.t0) R.dur.push(s.t1 - s.t0);
     const pp = SCHEDE.find(x => x.id === s.plan), d = pp && pp.days.find(x => x.id === s.day); if (!d) continue;
-    const us = dayUnitsList(d, s); if (s.plan === p.id && us.length && us.filter(u => u.done).length / us.length >= 0.75) done.add(d.id);
+    const us = dayUnitsList(d, s); if (s.plan === p.id && wkOf(s) === mon && us.length && us.filter(u => u.done).length / us.length >= 0.75) done.add(d.id);
     d.ex.forEach((e, idx) => {
       if (e.nolog) return; if (hasPain(s, e.key)) R.pain.add(subOf(s, e.key) || e.name); if (isSkip(s, e.key)) R.skip.add(e.name);
       const arr = exSets(s, e.key);
@@ -33,6 +33,8 @@ function weekReview(mon) {
         if (i > 0 && !circGroup(d, idx)) { const g = restGap(arr[i - 1], r, e, i); if (g != null) { R.restN++; R.restS += g; R.restP += restFor(e); } } });
     });
   }
+  for (const s of Object.values(D.sessions)) if (s.rec === mon && (s.date < mon || s.date > sun) && s.plan === p.id && hasData(s)) { // recuperi fatti dopo
+    const d = p.days.find(x => x.id === s.day), us = d ? dayUnitsList(d, s) : []; if (us.length && us.filter(u => u.done).length / us.length >= 0.75) done.add(d.id); }
   R.days = p.days.map(d => ({ id: d.id, name: d.name, done: done.has(d.id) }));
   R.awayN = awayDays(mon, sun); R.away = R.awayN ? awayIn(mon, sun) : null; R.awayWeek = weekAway(mon); // vacanza / malattia (04/12/2026)
   R.missing = R.awayN >= 2 ? [] : R.days.filter(d => !d.done); // con 2+ giorni di pausa i giorni mancanti non si segnalano

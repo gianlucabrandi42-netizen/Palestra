@@ -109,8 +109,14 @@ function renderLog0() {
     let h = "";
     if (D.prefs.deload === wk) h = `<div class="nag info"><span><b>Settimana di scarico.</b> Carichi −35% e una serie in meno per esercizio (2 invece di 3). Non conta per i progressi: serve a recuperare e ripartire più forte.</span><button class="btn sm" id="dlOff">Annulla</button></div>`;
     else if (stalls.length >= 3 && D.prefs.deloadAsk !== wk && ![...deloadWeeks()].some(w => w < wk && (new Date(wk) - new Date(w)) / 864e5 <= 28)) h = `<div class="nag"><span>⏸ <b>${stalls.length} esercizi fermi da 3 sedute.</b> Valuta una settimana di scarico (meglio sentire il PT).</span><button class="btn sm" id="dlOn">Scarico</button><button class="btn sm ghost" id="dlNo">Non ora</button></div>`;
+    { const rm = recCand(sess), rr = sess.rec; // recupero di un giorno saltato la settimana prima (14/12/2026)
+      if (rr) h += `<div class="nag info"><span>↺ <b>Recupero di ${esc(sess.day)} della settimana ${fmtDate(rr).slice(0, 5)} – ${fmtDate(isoAdd(rr, 6)).slice(0, 5)}.</b> Conta per quella settimana; questa resta da completare.</span><button class="btn sm ghost" id="recOff">Annulla</button></div>`;
+      else if (rm && !(D.prefs.recNo || {})[recKey(rm, sess.day)]) h += `<div class="nag"><span>↺ <b>${esc(sess.day)} mancava la settimana scorsa.</b> Questa seduta è il recupero? Se sì conta per la settimana scorsa e questa resta da completare.</span><button class="btn sm" id="recOn">↺ Sì, recupero</button><button class="btn sm ghost" id="recNo">No</button></div>`; }
     $("pauseNag").insertAdjacentHTML("beforeend", h + reviewNag());
     if ($("rvGo")) $("rvGo").onclick = openReview;
+    if ($("recOn")) $("recOn").onclick = () => { const m = recCand(current()); setRec(m); toast(`↺ Conta per la settimana ${fmtDate(m).slice(0, 5)}`); };
+    if ($("recOff")) $("recOff").onclick = () => { const m = current().rec; D.prefs.recNo = D.prefs.recNo || {}; D.prefs.recNo[recKey(m, current().day)] = 1; setRec(null); };
+    if ($("recNo")) $("recNo").onclick = () => { const m = recCand(current()); D.prefs.recNo = D.prefs.recNo || {}; D.prefs.recNo[recKey(m, current().day)] = 1; save(); renderLog(); };
     if ($("dlOff")) $("dlOff").onclick = () => { delete D.prefs.deload; D.prefs.deloads = (D.prefs.deloads || []).filter(w => w !== wk); save(); renderLog(); };
     if ($("dlOn")) $("dlOn").onclick = () => { D.prefs.deload = wk; D.prefs.deloads = [...new Set([...(D.prefs.deloads || []), wk])]; save(); renderLog(); toast("Settimana di scarico attiva"); };
     if ($("dlNo")) $("dlNo").onclick = () => { D.prefs.deloadAsk = wk; save(); renderLog(); }; }

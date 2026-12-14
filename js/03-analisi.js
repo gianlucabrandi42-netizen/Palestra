@@ -64,7 +64,7 @@ function setsTrend(ex, sets, s) {
 // ---------- Gratificazioni (18/11/2026): record, settimane complete di fila, traguardi ----------
 function weekFull(mon) {
   const sun = (() => { const t = new Date(mon + "T12:00"); t.setDate(t.getDate() + 6); return t.toISOString().slice(0, 10); })();
-  const ss = Object.values(D.sessions).filter(s => s.date >= mon && s.date <= sun && hasData(s)), byPlan = {};
+  const ss = Object.values(D.sessions).filter(s => wkOf(s) === mon && hasData(s)), byPlan = {}; // recuperi: contano per la loro settimana
   ss.forEach(s => { const p = SCHEDE.find(x => x.id === s.plan), d = p && p.days.find(x => x.id === s.day); if (!d) return; const us = dayUnitsList(d, s);
     if (us.length && us.filter(u => u.done).length / us.length >= 0.75) { byPlan[p.id] = byPlan[p.id] || new Set(); byPlan[p.id].add(d.id); } });
   return Object.entries(byPlan).some(([id, set]) => set.size >= SCHEDE.find(x => x.id === id).days.length);
