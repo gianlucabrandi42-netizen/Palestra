@@ -345,3 +345,53 @@ function renderDur() {
   if (go) go.onclick = () => { const x = JSON.parse(JSON.stringify(current())); delete x.tEnd; D.sessions[x.id] = x; save(); renderLog(); };
 }
 setInterval(() => { const s = current && current(); if (s && live(s) && S.view !== "prog") { renderConsole(); renderDur(); } }, 30000);
+// ---------- ≈ Kg stimati quando mancano (17/12/2026) ----------
+// Richiesta dell'utente: "quando non si sanno i carichi di un esercizio indaga in tutte le schede e lo storico, fai dei calcoli e
+// mettimi un peso stimato, poi valuto io; puoi incrociare tutte e due le palestre". Nessuna seduta di questo esercizio in questa
+// palestra → si cerca, in quest'ordine: (1) per un sostituto senza storico, l'esercizio originale; (2) lo stesso esercizio con un'altra
+// key in un'altra scheda; (3) i kg di riferimento delle schede per questa palestra; (4) lo stesso esercizio nell'altra palestra, col
+// "fattore palestra" (mediana dei rapporti di forza sugli esercizi fatti in tutte e due); (5) i sostituti usati qui; (6) i kg di
+// riferimento dell'altra palestra. Da una serie (forza stimata Epley) si calcolano i kg per le reps di ogni serie, −5% di prudenza,
+// arrotondati per difetto al salto pesi. I kg delle schede (ultimo massimo) valgono così come sono.
+const nameKey = n => String(n || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+function keyAliases(ex) { const n = nameKey(ex.name), s = new Set([ex.key]); SCHEDE.forEach(p => p.days.forEach(d => d.ex.forEach(e => { if (nameKey(e.name) === n) s.add(e.key); }))); return [...s]; }
+function bestOf(s, k) { let b = null; exSets(s, k).forEach(r => { if (!r || r.kg == null || r.reps == null || !okRec(r)) return; const x = recR(r), v = e1rm(x.kg, x.reps); if (!b || v > b.v) b = { v, kg: x.kg, reps: x.reps }; }); return b; }
+// ultima seduta normale (sede abituale, non a carico ridotto) prima di "before" con una serie valida; sub: "" = senza sostituto, true = solo sostituti, "nome" = quel sostituto
+function lastBest(gym, keys, sub, before) {
+  const L = gymSessions(gym).filter(s => s.date < before && home(s) && !reduced(s));
+  for (let i = L.length - 1; i >= 0; i--) { const s = L[i];
+    for (const k of keys) { if (preReset(s, k)) continue; const sb = subOf(s, k);
+      if (sub === true ? !sb : !sameSub(sb, sub || "")) continue;
+      const b = bestOf(s, k); if (b) return { ...b, s, k, sub: sb }; } }
+  return null;
+}
+const GFC = new Map();
+function gymFactor(from, to, before) { // forza di "to" rispetto a "from" sulle stesse key (macchine diverse pesano diverso)
+  const ck = `${from}|${to}|${before}|${Object.keys(D.sessions).length}`; if (GFC.has(ck)) return GFC.get(ck);
+  const keys = new Set(); SCHEDE.forEach(p => p.days.forEach(d => d.ex.forEach(e => { if (!e.nolog && !e.bw) keys.add(e.key); })));
+  const R = []; keys.forEach(k => { const a = lastBest(from, [k], "", before), b = lastBest(to, [k], "", before); if (a && b) R.push(b.v / a.v); });
+  R.sort((x, y) => x - y);
+  const out = R.length >= 2 ? { f: Math.min(1.6, Math.max(0.6, R.length % 2 ? R[(R.length - 1) / 2] : (R[R.length / 2 - 1] + R[R.length / 2]) / 2)), n: R.length } : { f: 1, n: R.length };
+  GFC.set(ck, out); return out;
+}
+function estKg(ex, gym, date, sub = "", step = null) {
+  if (!ex || ex.bw || ex.nolog) return null;
+  const other = GYMS.map(g => g.id).find(g => g !== gym), gn = g => { const x = GYMS.find(y => y.id === g); return x ? (x.short || x.name.split(" ")[0]) : g; };
+  const keys = keyAliases(ex), alias = keys.filter(k => k !== ex.key), dd = s => ddmm(s.date);
+  const refOf = g => { for (const p of [plan(), ...SCHEDE.filter(p => p.id !== plan().id).sort((a, b) => (a.from || "") < (b.from || "") ? 1 : -1)])
+    for (const d of p.days) for (const e of d.ex) if (keys.includes(e.key) && e.ref && e.ref[g]) return { kg: e.ref[g], p }; return null; };
+  let src = null;
+  if (sub) { const b = lastBest(gym, [ex.key], "", date); if (b) src = { b, f: 1, why: `dal tuo ${ex.name} (${fmt(b.kg)}×${b.reps} del ${dd(b.s)}), macchina diversa` }; }
+  if (!src && alias.length) { const b = lastBest(gym, alias, sub || "", date); if (b) src = { b, f: 1, why: `dallo stesso esercizio in un'altra scheda (${fmt(b.kg)}×${b.reps} del ${dd(b.s)})` }; }
+  if (!src && !sub) { const r = refOf(gym); if (r) src = { flat: r.kg, f: 1, why: `dai kg della scheda${r.p.id !== plan().id ? " " + r.p.name : " precedente"} (${fmt(r.kg)} kg)` }; }
+  if (!src && other) { const b = lastBest(other, keys, sub || "", date); if (b) { const gf = gymFactor(other, gym, date);
+    src = { b, f: gf.f, why: `da ${gn(other)} (${fmt(b.kg)}×${b.reps} del ${dd(b.s)})${gf.n >= 2 ? `, macchine di qui ${gf.f >= 1 ? "+" : "−"}${Math.round(Math.abs(gf.f - 1) * 100)}% (da ${gf.n} esercizi fatti in tutte e due)` : ", macchine forse diverse"}` }; } }
+  if (!src && !sub) { const b = lastBest(gym, keys, true, date); if (b) src = { b, f: 1, why: `dalla macchina usata al suo posto (${esc(b.sub)}: ${fmt(b.kg)}×${b.reps} del ${dd(b.s)})` }; }
+  if (!src && other && !sub) { const r = refOf(other); if (r) { const gf = gymFactor(other, gym, date); src = { flat: r.kg * gf.f, f: 1, why: `dai kg della scheda a ${gn(other)} (${fmt(r.kg)} kg)${gf.n >= 2 ? ` col fattore palestra ${fmt(Math.round(gf.f * 100) / 100)}` : ""}` }; } }
+  if (!src) return null;
+  const kgs = ex.sets.map(st => {
+    const t = tnum(st.t) || 10, raw = src.flat != null ? src.flat : src.b.v * src.f * 0.95 / (1 + t / 30), s0 = step || (raw >= 20 ? 2.5 : 1);
+    return src.flat != null && !step ? roundKg(raw) : Math.max(s0, r2(Math.floor(raw / s0 + 1e-9) * s0));
+  });
+  return { kgs, why: src.why };
+}

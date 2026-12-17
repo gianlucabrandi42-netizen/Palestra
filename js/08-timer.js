@@ -318,6 +318,13 @@ function renderTimerSet() {
       ${tg("lockNote", "Notifica anche all'inizio del recupero", "se blocchi il telefono mentre conta: ora in cui ripartire e serie dopo (spenta di base)")}
       <div class="row"><button class="btn" id="puNow">Prova subito</button><button class="btn" id="puLock">Prova a telefono bloccato (20")</button></div>
       <p class="note" id="puMsg">Il suono dell'app è spento: a fine recupero ti avvisa la notifica.</p>
+      <details class="vibhow"><summary>📳 Vibrare a telefono bloccato e in silenzioso</summary><ol>
+        <li>Impostazioni dell'iPhone → <b>Notifiche</b> → <b>Palestra</b>: «Consenti notifiche», «Blocco schermo» e <b>«Suoni»</b> attivi (senza «Suoni» la notifica arriva muta, senza vibrazione).</li>
+        <li>Impostazioni → <b>Suoni e feedback aptico</b> → <b>Feedback aptico</b>: scegli <b>«Riproduci in modalità Silenzioso»</b> (o «Riproduci sempre»).</li>
+        <li>Impostazioni → Accessibilità → Tocco → <b>Vibrazione</b> attiva.</li>
+        <li>In palestra niente Full immersion / Non disturbare (o aggiungi Palestra alle app consentite).</li>
+        <li>Poi «Prova a telefono bloccato»: col telefono in silenzioso deve vibrare senza suonare.</li></ol>
+        <small>Un'app web non può far vibrare l'iPhone da sola: la vibrazione della notifica la decide iOS con queste impostazioni.</small></details>
     </div>` : ""}`;
   $("timerSet").querySelectorAll("[data-d]").forEach(b => b.onclick = () => { setTPref("sec", Math.max(15, Math.min(600, p.sec + +b.dataset.d))); renderTimerSet(); drawTimer(); });
   $("timerSet").querySelectorAll("input[data-k]").forEach(i => i.onchange = () => {

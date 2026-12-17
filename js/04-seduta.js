@@ -150,6 +150,7 @@ function renderLog0() {
       if (a && cond.hold && r && r.kg != null && (a.kg > r.kg || (t != null && a.reps > t))) return { kg: Math.min(a.kg, r.kg), reps: t, why: "Rientro: stessi carichi dell'ultima volta", mode: "back" };
       return a && painRef && r && a.kg > r.kg ? { kg: r.kg, reps: t, why: "Fastidio l'ultima volta: carico fermo finché non passa", mode: "pain" } : a; };
     const ref = sbN || resetOf(ex.key) ? null : ex.ref && ex.ref[S.gym];
+    const est = !rs && !ex.bw && !ex.nolog && !resetOf(ex.key) ? estKg(ex, S.gym, S.date, sbN || "", stp.v) : null; // ≈ kg stimati (17/12/2026)
     const stl = ex.bw ? null : stallInfo(ex, S.gym, S.date, sbN || "");
     const trendToday = setsTrend(ex, exSets(sess, ex.key), sess);
     // record di sempre per questo esercizio in questa palestra (serie pulite, non aiutate, sedute normali precedenti)
@@ -191,6 +192,7 @@ function renderLog0() {
       else if (dirty.length) load = { c: "near", t: "~ Serie sporche l'ultima volta: stesso carico, falle pulite." };
       else load = { c: "", t: "= Stesso carico: l'ultima volta nessuna serie a target." };
     }
+    else if (est) load = { c: "", t: `≈ Kg stimati ${est.why}: valuta tu alla prima serie, poi l'app si adatta.` };
     else if (resetOf(ex.key) && !sbN) load = { c: "", t: `↺ Ripartito da zero il ${ddmm(resetOf(ex.key))}: scegli carichi con cui lo senti bene, da qui l'app riparte` };
     else if (ref) load = { c: "", t: `Scheda precedente: ${fmt(ref)} kg${cond.f < 1 ? ` · oggi ${fmt(roundKg(ref * cond.f))} kg (${esc(cond.why)})` : ""}` };
     const cg = circGroup(d, idx);
@@ -254,11 +256,11 @@ function renderLog0() {
       const ty = TYPES[st.type] || TYPES.std; if (!st.type || st.type === "std" || st.type === "alte" || st.type === "pausa" || st.type === "risc") sn++;
       const label = st.type === "ced" ? "RP" : st.type === "strip" ? "ST" : st.type === "super" ? "SS" : "S" + sn;
       const r = cur[i] || {}, lr = lastSets[i], tn = tnum(st.t), rr = refSets[i];
-      const adv = ex.bw ? null : advise2(rr, prSets[i], tn, stp.v, cond.f, nUp(i)), sug = adv ? adv.kg : null, goal = adv && adv.reps != null && tn != null && adv.reps > tn ? adv.reps : null, lk = lr && lr.kg != null ? lr.kg : null;
+      const adv = ex.bw ? null : advise2(rr, prSets[i], tn, stp.v, cond.f, nUp(i)) || (est ? { kg: cond.f < 1 ? (stp.v ? Math.max(stp.v, r2(Math.floor(est.kgs[i] * cond.f / stp.v) * stp.v)) : roundKg(est.kgs[i] * cond.f)) : est.kgs[i], reps: tn, mode: "est" } : null), sug = adv ? adv.kg : null, goal = adv && adv.reps != null && tn != null && adv.reps > tn ? adv.reps : null, lk = lr && lr.kg != null ? lr.kg : null;
       const dir = sug == null || lk == null ? "" : sug > lk + 1e-9 ? "up" : sug < lk - 1e-9 ? "dn" : "eq";
       const row = document.createElement("div"); row.className = "set" + (i >= need(ex, sess) ? " xset" : "");
       row.innerHTML = `<div class="sn" style="--tc:var(${ty.c})">${label}<small>×${esc(st.t)}</small>${ty.n || st.note ? `<em>${esc([ty.n, st.note].filter(Boolean).join(" · "))}</em>` : ""}</div>
-        <div class="prev">${lr && (lr.kg != null || lr.reps != null) ? `<b class="lv${lr.dirty ? " dirty" : ""}"${lr.dirty ? ' title="Sporca l\'ultima volta"' : ""}>${lr.kg != null ? fmt(lr.kg) + " × " : ""}${lr.reps ?? "–"}${lr.dirty ? `<i>~${dN(lr) > 1 ? dN(lr) : ""}</i>` : ""}</b>` : `<b class="lv none">—</b>`}${sug != null ? `<span class="sug ${dir}">${{ up: "↑", dn: "↓", eq: "=" }[dir] || "oggi"} ${goal ? `${fmt(sug)} × ${goal}` : `${fmt(sug)} kg`}</span>` : ""}</div>
+        <div class="prev">${lr && (lr.kg != null || lr.reps != null) ? `<b class="lv${lr.dirty ? " dirty" : ""}"${lr.dirty ? ' title="Sporca l\'ultima volta"' : ""}>${lr.kg != null ? fmt(lr.kg) + " × " : ""}${lr.reps ?? "–"}${lr.dirty ? `<i>~${dN(lr) > 1 ? dN(lr) : ""}</i>` : ""}</b>` : `<b class="lv none">—</b>`}${sug != null ? adv.mode === "est" ? `<span class="sug est" title="Peso stimato: valuta tu">≈ ${fmt(sug)} kg</span>` : `<span class="sug ${dir}">${{ up: "↑", dn: "↓", eq: "=" }[dir] || "oggi"} ${goal ? `${fmt(sug)} × ${goal}` : `${fmt(sug)} kg`}</span>` : ""}</div>
         <input id="kg-${ex.key}-${i}" inputmode="${tPrefs().pad ? "none" : "decimal"}" enterkeyhint="next" autocomplete="off" aria-label="${esc(ex.name)} serie ${i + 1} kg" placeholder="${sug != null ? fmt(sug) : lr && lr.kg != null ? fmt(lr.kg) : ref ? fmt(roundKg(ref * cond.f)) : "kg"}">
         <input id="rp-${ex.key}-${i}" inputmode="${tPrefs().pad ? "none" : "numeric"}" enterkeyhint="next" autocomplete="off" aria-label="${esc(ex.name)} serie ${i + 1} ripetizioni" placeholder="${tn != null ? tn : "max"}">
         <button type="button" class="dq" aria-label="Com'era la serie?"></button><div class="fb"></div>`;

@@ -1954,3 +1954,10 @@ html{touch-action:manipulation}
 .wk-mb{display:flex;gap:10px;flex-wrap:wrap}
 .wk-mb .btn{flex:1 1 140px}
 .wk-mx{position:absolute;top:6px;right:6px;width:32px;height:32px;border:0;border-radius:10px;background:rgba(255,95,87,.14);color:#FF5F57;font-size:16px}
+/* ≈ kg stimati e vibrazione (17/12/2026) */
+.prev .sug.est{color:var(--muted);font-style:italic}
+.vibhow{margin-top:10px;font-size:13px;line-height:1.45}
+.vibhow summary{cursor:pointer;font-weight:700;color:var(--accent);padding:6px 0}
+.vibhow ol{margin:6px 0 6px 18px;padding:0}
+.vibhow li{margin:4px 0}
+.vibhow small{color:var(--muted)}
